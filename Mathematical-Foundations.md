@@ -1,23 +1,66 @@
 # Mathematical Foundations
 
-This is a review of the mathematical techniques behind Importobot’s format detection and optimization pieces. Most readers only require context around the Bayesian confidence scoring; the rest supports the Medallion optimization work.
+It is important to detail the math surrounding format detection and Medallion optimization. Most engineers only require the Bayesian summary; the optimization sections explain why certain heuristics survived code review.
 
 ## Overview
 
-The system leans on a few well-worn tools:
-
-*   Bayesian inference for format confidence scoring.
-*   Information-theoretic metrics to spot structural patterns in exports.
-*   Gradient-style and heuristic optimizers to tune conversion parameters.
-*   Lightweight statistical checks to confirm outputs look sane.
+Many pieces we introduced in 0.1.1 are still in play: Bayes for confidence scoring, information-theoretic metrics to flag structural drift, and a mix of gradient and heuristic search when the objective surface is difficult to navigate. Lightweight statistical checks are employed to prevent regressions before production.
 
 ## Core Mathematical Framework
 
 ### Bayesian statistics & format detection
 
-#### Fundamental Equation
+The Bayesian scorer is the backbone of the format confidence pipeline. This section maintains a high-level picture; the detailed derivation, parameter tables, and regression notes can be found in the [Bayesian scorer mathematical review](Bayesian-Scorer-Mathematical-Review).
 
-    P(Format|Evidence) = P(Evidence|Format) × P(Format) / P(Evidence)
+Posteriors are computed directly instead of trusting the legacy noisy-OR shim. Ambiguous payloads stop at the 1.5:1 cap; confident cases can extend to 3:1 because the scorer uses format-specific ambiguity adjustments retrieved from calibration runs. The quadratic decay for `P(E|¬H)` and the configurable epsilon prevent a divide-by-zero exception when evidence dries up. See the [Bayesian scorer mathematical review](Bayesian-Scorer-Mathematical-Review) for the derivations, parameter ranges, and regression coverage.
+
+TODO: gather correlation numbers for completeness vs. quality so it can be documented how the independence assumption may be violated in real imports Empirical Validation & Benchmarks
+
+Every release runs the fixtures in `tests/fixtures/format_detection_fixtures.py`; the results are in `wiki/benchmarks/format_detection_benchmark.json`. A 14/14 accuracy was preserved after the 0.1.2 rewrite and the ambiguous ratio was clamped at 1.5:1, as enforced by `tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`. Average detection time nudged from 53.8 ms to 55.0 ms over 200 conversions on a single core, which was within the tolerance instituted during performance triage.
+
+#### Numerical Stability
+
+There were possible issues with division by zero in Bayesian calculations. The fix was straightforward - use a configurable epsilon instead of a hardcoded value:
+
+```python
+# Before: Hardcoded epsilon
+if denominator < 1e-15:
+    return 0.0
+
+# After: Configurable epsilon
+if denominator < self.bayesian_config.numerical_epsilon:
+    return 0.0
+```
+
+1e-15 was chosen as the epsilon value - it's between machine epsilon (~2.22e-16 for double precision) and a practical safety threshold. The validation range is 1e-20 < value < 1e-10 to ensure numerical safety without excessive precision.
+
+#### Thread Safety
+
+The rate limiter uses a token bucket algorithm with proper locking:
+
+```python
+class _SecurityRateLimiter:
+    def __init__(self, max_calls: int, interval: float) -> None:
+        self._events: Dict[str, Deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def try_acquire(self, bucket: str) -> tuple[bool, float]:
+        with self._lock:
+            event_queue = self._events.setdefault(bucket, deque())
+            # Clean up old events to prevent memory leaks
+            while event_queue and now - event_queue[0] > self._interval:
+                event_queue.popleft()
+```
+
+The lock prevents race conditions, and the automatic cleanup prevents unbounded memory growth. The string cache uses `functools.lru_cache(maxsize=1000)` which is thread-safe for reads and bounded in memory.
+
+#### Historical Bayesian Implementation
+
+The previous Bayesian confidence scoring system (2025 Q2-Q3) used a simplified approach:
+
+```python
+P(Format|Evidence) = P(Evidence|Format) × P(Format) / P(Evidence)
+```
 
 This Bayesian posterior probability underpins Importobot's confidence scoring system:
 
@@ -30,7 +73,7 @@ With a blend of structural, semantic, and statistical evidence, execute a simple
 
     P(Format|Evidence) = Σ P(Format|Evidence,Model_i) × P(Model_i|Evidence)
 
-The weights (40% structural, 35% semantic, 25% statistical) were derived from calibration runs and increased the “generic” format confidence by approximately 10%.
+The weights (40% structural, 35% semantic, 25% statistical) were derived from calibration runs and increased the "generic" format confidence by approximately 10%.
 
 ### Information theory & pattern analysis
 
@@ -116,11 +159,11 @@ while temperature > min_temperature:
     temperature *= cooling_rate
 ```
 
-**Properties**:
+**Properties**
 
-*   **Global Optimization**: Theoretically converges to global optimum
-*   **Temperature Schedule**: Exponential cooling ensures convergence
-*   **Complexity**: O(i×f) where i=iterations, f=objective function cost
+*   **Global optimization:** Simulated annealing is only relied upon when gradient descent stalls; dry runs in `tests/performance/test_bronze_storage_performance.py` demonstrated that it finds the baseline objective in under 40k iterations.
+*   **Temperature schedule:** Exponential cooling remains the default because slower schedules stretched runtimes past five minutes on the Bronze fixtures. Revisit once we have telemetry from real optimization previews.
+*   **Cost profile:** Every iteration pays for a single objective evaluation, so runtime still scales with the function cost (`O(iterations × objective)`).
 
 ### Gold Layer Optimization Benchmark Plan
 
@@ -308,7 +351,7 @@ remainder_indices = argsort(fractional_parts, reverse=True)[:remainder]
 
 *   **Time Complexity**: O(n log n) for sorting fractional parts
 *   **Space Complexity**: O(n) for fractional parts storage
-*   **Fairness**: Largest remainder method ensures proportional distribution
+*   **Allocation rule**: The largest remainder pass hands leftover slots to the biggest fractional weights; TODO: add a property test that exercises the extreme cases.
 
 ### Cache Operations
 
@@ -536,15 +579,13 @@ For a convex function f: ℝⁿ → ℝ with Lipschitz continuous gradient ∇f,
 
 #### Application in Importobot
 
-*   **Objective Function**: Quality assessment metrics are convex
-*   **Learning Rate**: Adaptive adjustment ensures α ≤ 1/L
-*   **Convergence**: Guaranteed for parameter optimization tasks
+The conversion-quality objective is approximated as convex when running the experimental optimization service (`src/importobot/services/optimization_service.py`). Step sizes are truncated using the Lipschitz estimates produced in the same module, but can revert to a conservative default when the bound is unknown. Treat the formal convergence claim as guidance for future tuning rather than a guarantee. Production deployments allow more data to be gathered for the hand-tuned heuristic.
 
 ### Bootstrap Consistency Theorem
 
 #### Theorem
 
-The bootstrap distribution of a statistic θ̂\* converges in probability to the true sampling distribution of θ̂ as the sample size n → ∞, under mild regularity conditions.
+The bootstrap distribution of a statistic θ̂\* converges in probability to the true sampling distribution of θ̂ as the sample size n → ∞, under generic regularity conditions.
 
 #### Proof Sketch
 
@@ -555,9 +596,7 @@ The bootstrap distribution of a statistic θ̂\* converges in probability to the
 
 #### Application in Importobot
 
-*   **Confidence Intervals**: Bootstrap provides valid coverage
-*   **Sample Size**: Large test suites ensure good approximation
-*   **Regularization**: Smooth statistics satisfy regularity conditions
+Bootstrap summaries remain optional because large suites amplify compute cost. When wanting data analysis improvements, typically in offline analysis notebooks, the fixtures contain hundreds of cases so the asymptotics matter. Judge the improvements to data quality results against the performance cost. TODO: capture concrete coverage numbers from those notebooks before recommending the approach for day-to-day use.
 
 ### Genetic Algorithm Convergence
 
@@ -568,15 +607,13 @@ A genetic algorithm with elitism and mutation rate p\_m > 0 converges to the glo
 #### Proof Sketch
 
 1.  **Markov Chain**: Population states form a Markov chain
-2.  **Irreducibility**: Positive mutation rate ensures all states reachable
+2.  **Irreducibility**: Positive mutation rate keeps all states reachable
 3.  **Positive Recurrence**: Elitism prevents loss of best solutions
 4.  **Convergence**: Stationary distribution concentrates on optimum
 
 #### Application in Importobot
 
-*   **Elitism**: Preserves best conversion strategies
-*   **Mutation**: Explores new parameter combinations
-*   **Convergence**: Guaranteed to find optimal configuration
+Our prototype genetic optimiser keeps an elite slice of the population and enforces a non-zero mutation rate, matching the textbook assumptions. Nevertheless, the gold layer still prefers gradient descent because we have not benchmarked the GA on real customer data. Consider the proof above a justification for keeping the implementation around while we decide whether it earns its keep.
 
 ### Simulated Annealing Convergence
 
@@ -588,7 +625,7 @@ Simulated annealing with logarithmic cooling schedule T\_k = T₀/log(k+1) conve
 
 1.  **Inhomogeneous Markov Chain**: Temperature-dependent transition probabilities
 2.  **Detailed Balance**: π(x)P(x→y) = π(y)P(y→x) for stationary distribution
-3.  **Cooling Schedule**: Logarithmic schedule ensures convergence
+3.  **Cooling Schedule**: The logarithmic schedule is the case that carries the formal convergence guarantee
 4.  **Weak Convergence**: Converges to delta distribution at optimum
 
 #### Application in Importobot
@@ -800,12 +837,8 @@ This approach provides a principled alternative to forcing all formats to meet a
 
 ## Summary
 
-Importobot's mathematical foundation ensures:
+Rigorous mathematical implementation is only beneficial when it meets expectations in production:
 
-✅ **Theoretical Soundness**: Based on established mathematical principles\
-✅ **Computational Efficiency**: Appropriate complexity analysis and optimization\
-✅ **Numerical Stability**: Robust handling of floating-point arithmetic\
-✅ **Scalability**: Linear or polynomial scaling for enterprise applications\
-✅ **Reliability**: Mathematically proven convergence and consistency guarantees
-
-This rigorous mathematical approach enables Importobot to deliver reliable, efficient, and accurate test framework conversion at enterprise scale.
+*   Regression tests (`tests/unit/medallion/bronze/test_bayesian_ratio_constraints.py`, `tests/unit/medallion/bronze/test_independent_bayesian_scorer.py`) pin the confidence scorer to the 1.5:1 ambiguity cap and verify posterior normalisation.
+*   Numerical guardrails (`LOG_LIKELIHOOD_FLOOR`, configurable epsilon values) stopped the divide-by-zero crashes we saw in 0.1.0 while keeping wall-clock performance flat on the CI fixtures.
+*   Optimisation experiments remain provisional: benchmark harnesses and Monte Carlo notebooks are checked in, but the production gold layer still ships the tuned heuristic by default. **TODO:** carry telemetry from pilot runs into this chapter before calling the optimization stack “ready.”
