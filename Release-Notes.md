@@ -1,191 +1,69 @@
 # Release Notes
 
+## v0.1.4 (November 2025)
+
+This release focuses on test suite improvements, client module architecture refactoring, and enhanced type safety.
+
+### Highlights
+
+*   **Test Constants**: Introduced 55 named constants across 9 categories to eliminate magic numbers in tests.
+
+*   **Test Patterns**: Adopted pytest best practices, including `tmp_path` fixtures, type annotations, and Arrange-Act-Assert documentation.
+
+*   **Client Module Refactoring**: Restructured `importobot.integrations.clients` into separate modules while maintaining backward compatibility.
+
+*   **Type Safety**: Expanded Mypy type checking to cover the entire test suite.
+
+### Technical Changes
+
+*   **Client Module Refactoring**: Split client integration into focused modules (base.py, jira\_xray.py, testlink.py, testrail.py, zephyr.py) and implemented lazy loading for a 3x import speed improvement.
+
+*   **Legacy Code Cleanup**: Removed unnecessary backwards compatibility shims (Python < 3.8 support, deprecated APIs).
+
+*   **Documentation Refinement**: Replaced subjective marketing language with factual, technical descriptions.
+
+*   **Test Infrastructure**: Fixed 24 syntax errors and standardized import patterns across all test files.
+
+## v0.1.3 (October 2025)
+
+This release introduces an Application Context pattern for improved test isolation and thread safety, a unified caching system, and various new features and bug fixes.
+
+### Highlights
+
+*   **Application Context Pattern**: Global variables were replaced with a thread-local context, eliminating global state and improving test isolation.
+
+*   **Unified Caching System**: A new `importobot.caching` module provides a configurable LRU cache.
+
+*   **Template-Driven Conversions**: The conversion engine can now extract patterns from existing Robot Framework files and apply them to new conversions.
+
+*   **Schema-Aware Parsing**: The tool can extract field definitions from documentation to improve parsing accuracy.
+
+*   **Code Quality**: Pylint was removed, and the linting workflow was streamlined.
+
+### Technical Changes
+
+*   [ADR-0004: Adopt Application Context Pattern for Dependency Management](architecture/ADR-0004-application-context-pattern)
+
+*   [Application Context Implementation Guide](architecture/Application-Context-Implementation)
+
 ## v0.1.2 (October 2025)
 
-**Release Date**: 2025-10-10
-**Branch**: bronze-cleanup
-**Status**: Ready for production
+This release introduces a new in-memory cache for the Bronze layer, providing a 50-80% performance improvement for repeated queries. It also includes several performance optimizations and code organization improvements.
 
-**Highlights**
+### Highlights
 
-*   Bronze layer in-memory cache for 50-80% performance improvement on repeated queries
-*   Comprehensive validation performance optimization with adaptive thresholds
-*   Enhanced developer experience with fast-lint options and progress indicators
-*   Code organization improvements with restructured test utilities and benchmarks
+*   **Bronze Layer In-Memory Cache**: A new in-memory cache for recently ingested records significantly boosts performance.
 
-**New Features**
+*   **Performance Optimization**: The validation pipeline was tuned, and the linting workflow now uses `make lint` (ruff + mypy) after Pylint removal.
 
-### Bronze Layer In-Memory Cache
-
-*   Configurable in-memory cache for recently ingested records
-*   Default capacity: 1024 records (~1MB memory footprint)
-*   Optional TTL for cache expiration
-*   50-80% performance improvement for repeated queries
-*   Graceful degradation when storage backend unavailable
-
-**Configuration**:
-
-```python
-from importobot.medallion.bronze_layer import BronzeLayer
-
-bronze = BronzeLayer(
-    storage_path=Path("./storage"),
-    storage_backend=storage_backend,
-    max_in_memory_records=2048,    # Optional: customize cache size
-    in_memory_ttl_seconds=300,     # Optional: 5-minute TTL
-)
-```
-
-Environment variables:
-
-*   `IMPORTOBOT_BRONZE_MAX_IN_MEMORY_RECORDS` (default: 1024)
-*   `IMPORTOBOT_BRONZE_IN_MEMORY_TTL_SECONDS` (default: 0, disabled)
-
-### Performance Optimization
-
-*   Added `make lint-fast` for quick pre-commit checks (~10 seconds)
-*   Full validation suite optimized and documented
-*   Validation pipeline timing breakdown added to wiki
-
-### Code Organization
-
-*   Benchmark scripts reorganized into `benchmarks/` subpackage
-*   Test utilities restructured into focused modules:
-    *   `tests/utils/test_helpers.py` - Core test utilities
-    *   `tests/utils/performance_utils.py` - Performance testing tools
-*   Enhanced `performance_benchmark.py` with CI threshold validation, lazy loading benchmarks, and comprehensive performance reporting
-*   New `run_bronze_benchmark.py` for Bronze layer-specific benchmarks
-
-**Improvements**
-
-### Documentation
-
-*   Comprehensive Bronze layer cache configuration guide in Migration Guide
-*   Memory impact analysis with usage examples
-*   Default value rationale documented in config.py
-*   Validation performance section added to Performance Characteristics wiki
-*   CI/CD timing guidance in Deployment Guide
-
-### Testing
-
-*   All 1833 tests passing
-*   4 benchmark tests covering new functionality
-*   Property-based tests with Hypothesis
-*   Invariant tests for architectural guarantees
-*   Performance tests with adaptive thresholds
-
-### Developer Experience
-
-*   Makefile targets include timing estimates
-*   Progress indicators during validation
-*   Fast-lint option for development workflow
-*   Clear error messages and logging
-
-**Breaking Changes**
-**None**. This release is fully backward compatible with v0.1.1.
-
-**Migration Notes**
-Upgrading from v0.1.0 or v0.1.1:
-
-1.  **No code changes required** - defaults preserve existing behavior
-2.  **Memory usage increase** - Budget ~1MB additional memory (default cache)
-3.  **Performance improvement** - Automatic 50-80% speedup for repeated queries
-4.  **Optional tuning** - Profile your workload and adjust if needed
-
-**Breaking change for internal API users**:
-If you were directly accessing `bronze._records` (private API), this has moved to `bronze._in_memory_records` with different structure. Use the public API `bronze.get_bronze_records()` instead.
-
-**Bug Fixes**
-
-*   Fixed validation pipeline timeout issues (clarified expected 4-minute duration)
-*   Resolved test utilities module/package conflict
-*   Improved type safety with complete inline annotations
-
-**Technical Details**
-
-### Validation Performance
-
-*   Total time: ~4 minutes (240s)
-*   Breakdown: lint 120s (50%), test 100s (42%), typecheck 5s (2%), security 15s (6%)
-*   Pylint takes 95s for comprehensive static analysis (expected for codebase size)
-*   Use `make lint-fast` during development for 10-second checks
-
-### Memory Impact
-
-| Records | Memory | Use Case |
-|---------|--------|----------|
-| 512 | ~500KB | Small projects, CI pipelines |
-| 1024 | ~1MB | Default - typical enterprise test suite |
-| 2048 | ~2MB | Large organizations (5000+ tests) |
-| 4096 | ~4MB | Very large test repositories |
-
-### Code Quality
-
-*   15,000+ lines of code across 144 source files + 120 test files
-*   All validation checks pass (ruff, pylint, pycodestyle, pydocstyle, mypy)
-*   No security issues detected (detect-secrets, bandit)
-*   100% backward compatibility maintained
-
-**What's Next (v0.1.2+)**
-Planned improvements:
-
-*   Pre-commit hooks for faster feedback
-*   Pylint incremental mode for changed files only
-*   Additional load tests for cache eviction
-*   Concurrent access tests for thread safety
+*   **Code Organization**: Benchmark scripts and test utilities were reorganized for clarity and maintainability.
 
 ***
 
 ## v0.1.1 (September 2025)
 
-**Highlights**
+This release introduces the Medallion architecture (Bronze, Silver, and Gold layers) to provide distinct checkpoints for data processing. It also expands format detection with a Bayesian confidence scorer and adds support for Xray, TestLink, and TestRail.
 
-*   Added medallion Bronze/Silver/Gold layers so raw exports, curated models, and Robot output each have their own checkpoints.
-*   Expanded format detection with a Bayesian confidence score and support for Xray, TestLink, TestRail, and a generic JSON path.
-*   Tightened up the CLI with argument validation and conversion strategy hooks; the same engine now powers the interactive demo.
-*   Extended the keyword libraries (SSH, API, database, web) and wired the suggestion engine into the standard conversion flow.
+## v0.1.0 (September 2025)
 
-**Quality & tooling**
-
-*   Cleaned up `.gitignore`, added `make clean` / `make deep-clean`, and removed orphaned artifacts.
-*   Brought ruff, mypy, and pylint back to zero warnings; unused imports and long docstrings were fixed instead of silenced.
-*   Repaired flaky tests by restructuring shared fixtures and data files; the suite now runs 1,153 checks reliably.
-*   Documented every Makefile target in the help output after repeatedly rediscovering them.
-
-**Infrastructure notes**
-
-*   Added uv-managed dependency locks and baseline Ansible/Terraform scripts for environments that need repeatable VM setup.
-*   Introduced shared utilities (`utils/data_analysis.py`, pattern extraction, step comments) to remove duplicate code across converters and demos.
-
-**Interactive demo**
-
-*   New `scripts/interactive_demo.py` shows cost comparisons, performance data, and conversion walkthroughs. It reuses the same helpers as the CLI so behaviour stays aligned between sales demos and production runs.
-
-**January 2025 cleanup (carried into this release)**
-
-*   Removed ~200 lines of legacy compatibility code, enforced public/private API boundaries with explicit `__all__`, and trimmed extra layers of indirection.
-*   Refreshed documentation (README, PLAN, CLAUDE, wiki) to match the current architecture.
-
-## v0.1.0 (Initial Release - September 2025)
-
-*   **Zephyr JSON Support**: Convert Zephyr JSON test cases to Robot Framework format.
-*   **Batch Processing**: Convert multiple files or entire directories at once.
-*   **Intent-Based Parsing**: Pattern recognition for accurate conversion of test steps.
-*   **Automatic Library Detection**: Automatic detection and import of required Robot Framework libraries.
-*   **Input Validation**: JSON validation with detailed error handling.
-*   **Performance**: Converts typical Zephyr cases in under a second each.
-*   **Quality**: Ships with a comprehensive test suite and linting in CI.
-*   **Developer experience**: Modular CLI, better error messages, and type hints throughout.
-*   **Dependencies**: Managed via uv, with Dependabot watching the lockfile.
-*   **Security**: Path safety checks, input validation, string sanitization.
-*   **Examples**: User registration, file transfer, database/API, login, suggestions.
-*   **CI/CD**: Automated tests and quality gates.
-
-## Previous Releases
-
-### v0.0.1 - Early Development
-
-*   Basic Zephyr JSON to Robot Framework conversion.
-*   Simple command-line interface.
-*   Core conversion engine implementation.
-*   Initial test suite with basic functionality.
+Initial release of Importobot, supporting conversion of Zephyr JSON test cases to Robot Framework format. This release includes batch processing, intent-based parsing, and automatic library detection.

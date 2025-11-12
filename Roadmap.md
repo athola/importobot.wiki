@@ -1,53 +1,39 @@
 # Roadmap
 
-This document outlines the future development plans for Importobot.
+This document outlines the planned future development for Importobot.
 
-## Completed highlights (v0.3.0)
+## Near-Term (Q3 2025)
 
-*   Conversion engine now ships with SSH/API/database/web keyword libraries and the suggestion engine by default.
-*   CLI, validation, and GitHub workflows are the effective way to run Importobot in CI.
-*   The test suite sits at 1,153 green checks after the recent fixture overhaul.
+*   **Bulk Conversion Improvements**: Optimize the tool to handle large, recursive Zephyr exports efficiently, reducing the need for manual cleanup.
+*   **Xray/TestLink Parser Integration**: Integrate the new parser for Xray and TestLink exports.
+*   **Performance Profiling**: Implement timing metrics and I/O profiling to identify and resolve performance bottlenecks.
 
-## Q3 2025 — in-flight
+## Mid-Term (Q4 2025 – Q1 2026)
 
-*   Bulk conversion polish so recursive runs handle large Zephyr exports without manual cleanup.
-*   Xray/TestLink parser review; merge once validation matches the existing Zephyr flow.
-*   Simple timing metrics and I/O profiling to pinpoint performance bottlenecks.
+*   **REST API**: Develop a REST API to allow CI/CD systems and other services to interact with Importobot programmatically.
+*   **Plugin Architecture**: Design and implement a plugin architecture to enable adding new input/output formats without modifying the core converter.
+*   **Conversion Reporting**: Implement lightweight reporting features to track conversion success rates, error rates, and other key metrics.
 
-## Q4 2025 – Q1 2026 — queued next
+## Long-Term
 
-*   REST surface for CI/CD users who want a service instead of CLI access.
-*   Plugin architecture study to let us slot in new formats without touching the converter core.
-*   Lightweight reporting (success/error counts, skipped fields) so ops teams can track trends.
+*   **Support for Other Frameworks**: Expand conversion capabilities to target test automation frameworks beyond Robot Framework.
+*   **AI-Powered Suggestions**: Implement machine learning models to suggest improvements for test tags and step descriptions.
+*   **Hosted Service**: Evaluate the feasibility of offering a hosted version of Importobot for teams unable to deploy the CLI locally.
 
-## Later — ideas parked until demand is clear
+## Future Work
 
-*   Converters targeting frameworks beyond Robot Framework.
-*   ML-assisted suggestions that propose tag/step tweaks.
-*   Hosted Importobot for teams that cannot run the CLI themselves.
+### Zephyr Scale Enhancements
 
-## Cloud Storage Backend Roadmap
+*   **Enhanced Field Recognition**: Provide more robust support for Zephyr-specific fields and test structures.
+*   **Refined Test Analysis**: Improve the classification of test levels and preconditions within Zephyr exports.
+*   **Cross-Platform Test Generation**: Generate Robot Framework tests that adapt more effectively to different execution platforms.
+*   **Deeper API Integration**: Achieve more comprehensive integration with the Zephyr Scale API to extract additional metadata and traceability information.
 
-### Phase 1: S3 backend
+### Cloud Storage Backends
 
-*   Build `S3StorageBackend` atop boto3, including endpoint overrides so MinIO/Wasabi/Backblaze/DigitalOcean work with the same code path.
-*   Ship the dependency behind `pip install importobot[aws]` so the base install stays light.
-
-### Phase 2: Azure & GCP
-
-*   Mirror the interface with `azure-storage-blob` and `google-cloud-storage` when demand requires it.
-*   Offer `importobot[azure]` and `importobot[gcp]` extras instead of bundling everything.
-
-### Phase 3: Nice-to-haves
-
-*   Benchmark alternatives such as `obstore` once the performance wall is hit.
-*   Consider an fsspec layer only if external integrations need it.
-
-### Current status
-
-*   Local filesystem backend is the production path today.
-*   `StorageBackend` abstractions, configuration plumbing, and optional-dependency stubs already exist, so the cloud work can slot in when priorities allow.
+*   **Amazon S3 Integration**: Add support for storing and retrieving test data directly from Amazon S3 and S3-compatible services.
+*   **Azure & GCP Integration**: Extend support to include Azure Blob Storage and Google Cloud Storage.
 
 ## Feedback
 
-Please provide feedback on this roadmap! Open an issue on GitHub for specific feature requests.
+We welcome your feedback on this roadmap. Please open a GitHub issue for specific feature requests or general comments.

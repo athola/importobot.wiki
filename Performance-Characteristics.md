@@ -1,87 +1,33 @@
 # Performance Characteristics
 
-This note records the current performance profile so teams know what to expect
-under load and can spot regressions quickly.
+This document outlines Importobot's performance characteristics.
 
-## Baseline Metrics (2025-09)
+## Key Performance Indicators
 
-*   Single-file conversion: 0.4s avg, 0.5s p95 (medium complexity)
-*   Bulk conversion (25 files): 2.8s total (~0.11s per file)
-*   Parallel conversion (10 workers): 6.1s total
-*   Memory footprint: RSS Δ 1–3 MB for single conversion, <40 MB during bulk
-*   Cache stats (`PerformanceCache`): 85% hit rate in medallion preview runs
+*   **Single-File Conversion**: Approximately 0.4 seconds on average for a medium-complexity file.
+*   **Bulk Conversion**: Approximately 2.8 seconds for 25 files (averaging 0.11 seconds per file).
+*   **Memory Footprint**: Increases by 1-3 MB for a single conversion and remains under 40 MB for a bulk conversion.
+*   **Cache Hit Rate**: Achieves approximately 85% in typical usage.
 
-Source: `uv run python -m importobot_scripts.benchmarks.performance_benchmark` on
-the reference CI runner (Ubuntu 22.04, Python 3.12).
+These metrics were captured on a standard CI runner (Ubuntu 22.04, Python 3.12). Actual performance may vary based on hardware and input file complexity.
 
-## Scale Profiles
+## Performance Regressions
 
-| Data Scale | Typical Payload | Expected Latency | Throughput Target | Memory Delta | Notes |
-|------------|-----------------|------------------|-------------------|--------------|-------|
-| Small      | Single medium-complexity case (~5 steps) | ≤0.5s avg, ≤0.6s p95 | n/a | ≤5 MB | Covers ad-hoc conversions and unit tests |
-| Medium     | 25 cases (benchmark default) | ≤3.0s total | ≥5 files/sec | ≤40 MB | Mirrors CI smoke guard (`--ci-mode`) |
-| Large      | 100–250 cases | ≤13s total | ≥8 files/sec | ≤75 MB | Expect near-linear scaling; monitor throughput drop <15% |
-| Parallel   | 10 workers × medium cases | ≤7s total | ≥14 files/sec | ≤90 MB | Depends on I/O; watch thread contention |
+Performance regressions are tracked using the following thresholds:
 
-Numbers derive from the CI smoke benchmark and the comprehensive suite. When
-running on slower hardware, allow ±20% variance but investigate anything
-exceeding the regression thresholds below.
+*   **Single conversion time**: Greater than a 10% increase.
+*   **Bulk conversion throughput**: Greater than a 15% decrease.
+*   **Memory usage**: Greater than a 5 MB sustained increase.
+*   **Cache hit rate**: Below 70%.
 
-## Ongoing Tracking
+These thresholds are enforced in CI to prevent performance regressions from being introduced into the codebase.
 
-When running benchmarks:
+## Performance Optimizations
 
-*   Capture `performance_benchmark_results.json`.
-*   Call `PerformanceCache().get_cache_stats()` to log hit/miss ratios.
-*   Note the commit hash and hardware profile.
+### JSON Cache Serialization
 
-## Regression Thresholds
+The performance cache employs an optimized serialization strategy to minimize overhead. For hashable types, the value serves directly as the cache key. For unhashable types, the object's identity is used, eliminating the need for serialization.
 
-*   Single conversion avg time increase >10%
-*   Bulk conversion throughput drop >15%
-*   Memory delta increase >5 MB sustained
-*   Cache hit rate drop below 70%
+### Validation Pipeline
 
-These thresholds are enforced in CI via `make perf-test`, which runs the smoke
-benchmark (`performance_benchmark --ci-mode`) against
-`ci/performance_thresholds.json`. Update the JSON alongside this document when
-raising or tightening limits.
-
-## Validation Pipeline (v0.1.2)
-
-The full validation suite (`make validate`) takes around 4 minutes. Breakdown:
-
-| Step | Duration | Notes |
-|------|----------|-------|
-| Linting | 120s | pylint dominates at 95s; ruff/pycodestyle/pydocstyle add ~7s |
-| Tests | 100s | 1833 tests across unit/integration/performance/invariant suites |
-| Type checking | 5s | mypy covers main package plus scripts subproject |
-| Security scans | 15s | detect-secrets + bandit |
-
-Pylint's 95-second analysis prevents production issues by catching code duplicates, complexity violations, and import errors before they reach users.
-
-### Quick validation during development
-
-Use `make lint-fast` to skip pylint and finish in about 10 seconds. Run the full suite before pushing or opening a PR.
-
-### Profiling slowdowns
-
-If validation takes longer than expected:
-
-```bash
-# Check what's slow
-time make lint
-time make test
-
-# Look for flaky tests
-pytest --lf
-
-# Clear stale caches
-make clean && rm -rf .pytest_cache .mypy_cache
-```
-
-Tests run in parallel via pytest-xdist (`-n auto`), so more cores help. Watch for I/O bottlenecks if running in containers with limited disk throughput.
-
-### CI timing
-
-GitHub Actions typically completes in 5–6 minutes including setup. If jobs exceed 10 minutes, check dependency caching and consider splitting lint/test into parallel jobs.
+The validation pipeline is optimized for speed and efficiency.

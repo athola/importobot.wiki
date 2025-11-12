@@ -1,6 +1,6 @@
 # Contributing
 
-We welcome contributions. Follow the steps below to get set up and keep changes aligned with the project style.
+We welcome contributions from the community. This guide explains how to set up your development environment and align your changes with the project's standards.
 
 ## Development Setup
 
@@ -33,14 +33,14 @@ Importobot follows Test-Driven Development (TDD) and Extreme Programming (XP) pr
 2.  **Green**: Implement the minimum code to pass the test.
 3.  **Refactor**: Improve the code while keeping tests green.
 
-### Code Quality
+### Pre-Commit Checklist
 
-All code must:
+Before committing, ensure your changes meet the following criteria:
 
-*   Keep the test suite green.
-*   Maintain coverage targets.
-*   Pass linting (ruff/pylint/pycodestyle/pydocstyle).
-*   Update docs when behaviour changes.
+*   All tests pass (`uv run pytest`).
+*   Code coverage has not decreased.
+*   All linting and formatting checks pass (`make lint`).
+*   Relevant documentation has been updated if behavior was changed.
 
 ### Running Tests
 
@@ -60,14 +60,8 @@ uv run pytest --cov=src --cov-report=html
 ### Code Quality Checks
 
 ```bash
-# Run all linting tools (same as CI)
+# Run all linting and formatting checks (same as CI)
 make lint
-
-# Individual tools for specific checks
-uv run ruff check .                    # Code linting and formatting checks
-uv run pycodestyle .                   # PEP 8 style guide compliance
-uv run pydocstyle .                    # Docstring standards
-uv run pylint .                        # Static analysis
 
 # Auto-fix common issues
 uv run ruff check --fix .
@@ -78,56 +72,19 @@ make clean
 make deep-clean  # For more thorough cleanup
 ```
 
-## Repository structure
-
 ## Project Structure
 
-    src/importobot/
-    ├── cli/                 # Command-line interface
-    │   ├── parser.py       # Argument parsing
-    │   └── handlers.py     # Command handlers
-    ├── core/               # Core conversion logic
-    │   ├── engine.py       # Conversion engine
-    │   ├── converter.py    # File operations
-    │   └── parser.py       # Test case parsing
-    ├── utils/              # Utility modules
-    └── __main__.py         # Entry point
-
-    tests/
-    ├── unit/               # Unit tests
-    ├── integration/        # Integration tests
-    └── cli/               # CLI tests
+For a detailed breakdown of the codebase, including the layered architecture and key modules, please see the [How to Navigate this Codebase](How-to-Navigate-this-Codebase) guide.
 
 ## Testing Standards
 
-### Unit Tests
-
-*   Test isolated components.
-*   Execute quickly with minimal dependencies.
-*   Use mocking for external dependencies.
-*   Located in `tests/unit/`.
-
-### Integration Tests
-
-*   Test the interaction between multiple components.
-*   Perform file I/O operations.
-*   Verify end-to-end functionality.
-*   Located in `tests/integration/`.
-
-### CLI Tests
-
-*   Test command-line interface functionality.
-*   Verify argument parsing and handling.
-*   Located in `tests/cli/`.
+The project uses unit, integration, and CLI tests. For a detailed description of each type and where to find them, see the [Test Structure](How-to-Navigate-this-Codebase#test-structure) section in the codebase navigation guide.
 
 ## Code Style
 
 ### General Guidelines
 
-*   Follow the existing code style and patterns.
-*   Use descriptive variable and function names.
-*   Keep functions small and focused.
-*   Use 4 spaces for indentation.
+Follow the existing code style. Use descriptive names, keep functions small, and use 4 spaces for indentation.
 
 ### Type Hints
 
@@ -137,35 +94,34 @@ make deep-clean  # For more thorough cleanup
 
 ### Docstrings
 
-*   Follow PEP 257 guidelines.
-*   Use the imperative mood for function descriptions.
-*   Include parameter and return value descriptions.
+*   Follow Google-style docstrings, as shown in the example below.
+*   The first line should be a concise, imperative summary (e.g., "Convert a...").
+*   If more detail is needed, add a blank line followed by more description.
+*   Use `Args:`, `Returns:`, and `Raises:` sections to describe parameters, return values, and exceptions.
 
 ### Example
 
 ```python
 def convert_test_case(test_data: dict) -> str:
-    """Convert a test case to Robot Framework format.
-    
+    """Converts a test case dictionary to a Robot Framework string.
+
     Args:
-        test_data: A dictionary containing test case data.
-        
+        test_data: A dictionary containing test case data, including
+            'name', 'steps', and 'tags'.
+
     Returns:
-        A string containing the Robot Framework test case.
+        A string representing the test case in Robot Framework format.
     """
     # Implementation
 ```
 
 ## Pull Request Process
 
-1.  Fork the repository.
-2.  Create a feature branch.
-3.  Make your changes.
-4.  Add tests for your changes.
-5.  Ensure all tests pass.
-6.  Update documentation as needed.
-7.  Create a pull request.
-8.  Address any feedback from reviewers.
+1.  Fork the repository and create a feature branch.
+2.  Make your changes, including tests.
+3.  Ensure all tests and linting checks pass.
+4.  Update documentation if needed.
+5.  Create a pull request and address any feedback.
 
 ## Artifact management
 
@@ -174,19 +130,8 @@ def convert_test_case(test_data: dict) -> str:
 
 ## Reporting Issues
 
-When reporting issues, please include:
-
-*   A clear description of the problem.
-*   Steps to reproduce the issue.
-*   The expected and actual behavior.
-*   Environment information (Python version, OS, etc.).
-*   Relevant code snippets or error messages.
+When reporting issues, please include a clear description of the problem, steps to reproduce it, the expected and actual behavior, and environment information (Python version, OS, etc.).
 
 ## Feature Requests
 
-New feature requests are welcomed! Please:
-
-*   Explain the problem the feature would solve.
-*   Provide use cases.
-*   If possible, suggest implementation approaches.
-*   Consider how the feature fits within the project's goals.
+For new feature requests, please explain the problem the feature would solve and provide use cases. If possible, suggest implementation approaches and consider how the feature fits within the project's goals.
